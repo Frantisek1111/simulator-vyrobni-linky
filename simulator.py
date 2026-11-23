@@ -1,185 +1,230 @@
-"""Jednoduchá diskrétní simulace výrobní linky: vrtačka -> frézka."""
-from collections import deque
+"""Jednoduchý simulátor výrobní linky se čtyřmi stanovišti."""
+
+import random
 
 
 class Vyrobek:
-    """Jeden díl procházející výrobní linkou."""
-
-    def __init__(self, cislo):
+    def __init__(self, cislo, typ):
         self.cislo = cislo
-        self.historie = []
-        self.dokonceny = False
-        self.cas_dokonceni = None
+        self.typ = typ
+        self.operace = ["Řezání", "Frézování", "Kontrola"]
+        if typ == "A":
+            self.operace.insert(1, "Vrtání")
+        self.poradi = 0
+        self.zacatek = None
+        self.konec = None
+        self.vadny = False
+
+    def dalsi_operace(self):
+        if self.poradi < len(self.operace):
+            return self.operace[self.poradi]
+        return None
 
 
-class Stroj:
-    """Společné chování výrobních stanic."""
-
-    def __init__(self, nazev, doba_zpracovani):
-        if doba_zpracovani <= 0:
-            raise ValueError("Doba zpracování musí být kladná.")
+class Robot:
+    """Společné vlastnosti a chování všech stanovišť."""
+    def __init__(self, nazev, doba, povolene_typy):
         self.nazev = nazev
-        self.doba_zpracovani = doba_zpracovani
-        self.fronta = deque()
-        self.aktualni_vyrobek = None
-        self.zbyvajici_cas = 0
+        self.doba = doba
+        self.povolene_typy = povolene_typy
+        self.fronta = []
+        self.vyrobek = None
+        self.zbyva = 0
+        self.oprava = 0
         self.stav = "čeká"
-        self.prostoje = 0
-        self.pocet_zpracovanych = 0
+        self.prace = 0
+        self.prostoj = 0
+        self.porucha_cas = 0
         self.pocet_poruch = 0
-        self.zbyvajici_oprava = 0
+        self.zpracovano = 0
 
-    def pridej_do_fronty(self, vyrobek):
+    def pridej(self, vyrobek):
+        if vyrobek.typ not in self.povolene_typy:
+            raise ValueError("Stroj nemůže zpracovat tento typ výrobku.")
         self.fronta.append(vyrobek)
 
-    def porouchat(self, doba_opravy):
-        if doba_opravy <= 0:
-            raise ValueError("Doba opravy musí být kladná.")
-        if self.stav == "porucha":
-            return
-        self.stav = "porucha"
-        self.zbyvajici_oprava = doba_opravy
+    def porouchat(self, doba):
+        self.oprava = doba
         self.pocet_poruch += 1
+        self.stav = "porucha"
 
-    def zpracuj(self, vyrobek):
-        """Po dokončení operace zaznamená název stanice."""
-        vyrobek.historie.append(self.nazev)
+    def process(self, vyrobek):
+        """Dokončení operace; kontrola tuto metodu rozšíří."""
+        vyrobek.poradi += 1
+        self.zpracovano += 1
 
     def tick(self, cas, log):
-        """Posune stav stroje o jednu sekundu; vrátí hotový díl nebo None."""
-        if self.stav == "porucha":
-            self.prostoje += 1
-            self.zbyvajici_oprava -= 1
-            if self.zbyvajici_oprava == 0:
-                self.stav = "pracuje" if self.aktualni_vyrobek else "čeká"
-                log.append(f"t={cas + 1}: {self.nazev} opravena")
+        """Provede jednu sekundu provozu. Vrací případný hotový výrobek."""
+        if self.oprava > 0:
+            self.oprava -= 1
+            self.porucha_cas += 1
+            self.stav = "porucha"
+            if self.oprava == 0:
+                log.append((cas + 1, self.nazev + ": opraveno"))
             return None
 
-        if self.aktualni_vyrobek is None and self.fronta:
-            self.aktualni_vyrobek = self.fronta.popleft()
-            self.zbyvajici_cas = self.doba_zpracovani
-            log.append(f"t={cas}: {self.nazev} začíná výrobek {self.aktualni_vyrobek.cislo}")
+        if self.vyrobek is None and self.fronta:
+            self.vyrobek = self.fronta.pop(0)
+            self.zbyva = self.doba
+            log.append((cas, self.nazev + ": začíná výrobek " + str(self.vyrobek.cislo)))
 
-        if self.aktualni_vyrobek is None:
+        if self.vyrobek is None:
             self.stav = "čeká"
-            self.prostoje += 1
+            self.prostoj += 1
             return None
 
         self.stav = "pracuje"
-        self.zbyvajici_cas -= 1
-        if self.zbyvajici_cas > 0:
-            return None
-
-        hotovy = self.aktualni_vyrobek
-        self.zpracuj(hotovy)
-        self.pocet_zpracovanych += 1
-        self.aktualni_vyrobek = None
-        self.stav = "čeká"
-        log.append(f"t={cas + 1}: {self.nazev} dokončila výrobek {hotovy.cislo}")
-        return hotovy
+        self.zbyva -= 1
+        self.prace += 1
+        if self.zbyva == 0:
+            hotovy = self.vyrobek
+            self.process(hotovy)
+            self.vyrobek = None
+            log.append((cas + 1, self.nazev + ": dokončil výrobek " + str(hotovy.cislo)))
+            return hotovy
+        return None
 
 
-class Vrtacka(Stroj):
-    def __init__(self, doba_zpracovani=3):
-        super().__init__("Vrtačka", doba_zpracovani)
+class Rezacka(Robot):
+    def __init__(self):
+        super().__init__("Řezání", 2, ["A", "B"])
 
 
-class Frezka(Stroj):
-    def __init__(self, doba_zpracovani=5):
-        super().__init__("Frézka", doba_zpracovani)
+class Vrtacka(Robot):
+    def __init__(self):
+        super().__init__("Vrtání", 3, ["A"])
 
-    def zpracuj(self, vyrobek):
-        """Frézka navíc označí díl jako dokončený."""
-        super().zpracuj(vyrobek)
-        vyrobek.dokonceny = True
+
+class Frezka(Robot):
+    def __init__(self):
+        super().__init__("Frézování", 5, ["A", "B"])
+
+
+class Kontrola(Robot):
+    def __init__(self, zmetkovitost):
+        super().__init__("Kontrola", 2, ["A", "B"])
+        self.zmetkovitost = zmetkovitost
+
+    def process(self, vyrobek):
+        super().process(vyrobek)
+        vyrobek.vadny = random.random() * 100 < self.zmetkovitost
 
 
 class VyrobniLinka:
-    """Řídí výrobky a stroje po diskrétních časových krocích."""
-
-    def __init__(self, stroje):
-        if not stroje:
-            raise ValueError("Linka musí mít alespoň jeden stroj.")
-        self.stroje = stroje
+    def __init__(self, zmetkovitost):
+        self.stroje = [Rezacka(), Vrtacka(), Frezka(), Kontrola(zmetkovitost)]
         self.vyrobky = []
         self.cas = 0
         self.log = []
 
-    def pridej_vyrobek(self, vyrobek):
-        self.vyrobky.append(vyrobek)
-        self.stroje[0].pridej_do_fronty(vyrobek)
+    def pridej_vyrobky(self, pocet_a, pocet_b):
+           cislo = 1
+   
+           for i in range(pocet_a):
+               vyrobek = Vyrobek(cislo, "A")
+               vyrobek.zacatek = 0
+               self.vyrobky.append(vyrobek)
+               self.stroje[0].pridej(vyrobek)
+               cislo += 1
+   
+           for i in range(pocet_b):
+               vyrobek = Vyrobek(cislo, "B")
+               vyrobek.zacatek = 0
+               self.vyrobky.append(vyrobek)
+               self.stroje[0].pridej(vyrobek)
+               cislo += 1
 
-    def krok(self):
-        """Každý stroj pracuje jednu sekundu; hotové díly putují dál."""
-        predane = []
-        for index, stroj in enumerate(self.stroje):
-            hotovy = stroj.tick(self.cas, self.log)
-            if hotovy is not None:
-                if index + 1 < len(self.stroje):
-                    predane.append((self.stroje[index + 1], hotovy))
+    def spust(self, porucha_stroj=None, cas_poruchy=0, doba_opravy=0):
+        """V každém kroku pracují všechny stroje, potom se díly přesunou."""
+        dokonceno = 0
+        while dokonceno < len(self.vyrobky):
+            if porucha_stroj is not None and self.cas == cas_poruchy:
+                stroj = self.stroje[porucha_stroj]
+                stroj.porouchat(doba_opravy)
+                self.log.append((self.cas, stroj.nazev + ": PORUCHA"))
+
+            presuny = []
+            for stroj in self.stroje:
+                hotovy = stroj.tick(self.cas, self.log)
+                if hotovy is not None:
+                    presuny.append(hotovy)
+
+            # Přesun až po skončení kroku zabrání dvojímu zpracování v jedné sekundě.
+            for vyrobek in presuny:
+                dalsi = vyrobek.dalsi_operace()
+                if dalsi is None:
+                    vyrobek.konec = self.cas + 1
+                    dokonceno += 1
                 else:
-                    hotovy.cas_dokonceni = self.cas + 1
-        # Předání až na konci kroku: díl nepracuje na dvou strojích současně.
-        for dalsi_stroj, vyrobek in predane:
-            dalsi_stroj.pridej_do_fronty(vyrobek)
-        self.cas += 1
-
-    def hotovo(self):
-        return all(v.dokonceny for v in self.vyrobky)
-
-    def spust(self, porucha_v_case=None, doba_opravy=0, max_cas=100000):
-        if not self.vyrobky:
-            return
-        if porucha_v_case is not None and porucha_v_case < 0:
-            raise ValueError("Čas poruchy nesmí být záporný.")
-        while not self.hotovo() and self.cas < max_cas:
-            if porucha_v_case is not None and self.cas == porucha_v_case:
-                self.stroje[-1].porouchat(doba_opravy)
-                self.log.append(f"t={self.cas}: {self.stroje[-1].nazev} porucha")
-            self.krok()
-        if not self.hotovo():
-            raise RuntimeError("Simulace překročila maximální čas.")
+                    for stroj in self.stroje:
+                        if stroj.nazev == dalsi:
+                            stroj.pridej(vyrobek)
+                            break
+            self.cas += 1
 
     def vypis_vysledky(self):
         print("\n===== PRŮBĚH VÝROBY =====")
-        for udalost in self.log:
-            print(udalost)
-        dokoncene = sum(v.dokonceny for v in self.vyrobky)
+        # Při stejném čase zachováme původní pořadí událostí.
+        for cas, zprava in sorted(self.log, key=lambda zaznam: zaznam[0]):
+            print("t=" + str(cas) + ": " + zprava)
+
+        vadne = 0
+        for vyrobek in self.vyrobky:
+            if vyrobek.vadny:
+                vadne += 1
+        celkem = len(self.vyrobky)
         print("\n===== STATISTIKY =====")
-        print("Počet výrobků:", len(self.vyrobky))
-        print("Dokončeno:", dokoncene)
-        print("Úspěšnost:", round(100 * dokoncene / len(self.vyrobky), 1), "%")
-        print("Celkový čas linky:", self.cas, "sekund")
+        print("Zpracováno:", celkem)
+        print("Vyhovující:", celkem - vadne)
+        print("Zmetky:", vadne)
+        print("Skutečná zmetkovitost:", round(100 * vadne / celkem, 1), "%")
+        print("Celkový čas:", self.cas, "s")
+        prumer = sum(v.konec - v.zacatek for v in self.vyrobky) / celkem
+        print("Průměrný průchodní čas:", round(prumer, 1), "s")
         for stroj in self.stroje:
-            print(f"{stroj.nazev}: zpracováno {stroj.pocet_zpracovanych}, "
-                  f"prostoje {stroj.prostoje} s, poruchy {stroj.pocet_poruch}")
+            vyuziti = 100 * stroj.prace / self.cas
+            print(stroj.nazev + ":", "kusů", stroj.zpracovano,
+                  "| práce", stroj.prace, "s | prostoj", stroj.prostoj,
+                  "s | porucha", stroj.porucha_cas, "s | poruchy", stroj.pocet_poruch,
+                  "| vytížení", round(vyuziti, 1), "%")
 
 
-def nacti_cele_cislo(vyzva, minimum=0):
+def nacti_cislo(text, minimum, maximum=None):
     while True:
         try:
-            hodnota = int(input(vyzva))
-            if hodnota >= minimum:
+            hodnota = int(input(text))
+            if hodnota >= minimum and (maximum is None or hodnota <= maximum):
                 return hodnota
         except ValueError:
             pass
-        print(f"Zadejte celé číslo alespoň {minimum}.")
+        print("Zadej platné celé číslo.")
 
 
 def main():
-    print("SIMULÁTOR VÝROBNÍ LINKY")
-    pocet = nacti_cele_cislo("Počet výrobků: ", 1)
-    linka = VyrobniLinka([Vrtacka(), Frezka()])
-    for cislo in range(1, pocet + 1):
-        linka.pridej_vyrobek(Vyrobek(cislo))
+    print("===== SIMULÁTOR VÝROBNÍ LINKY =====")
 
-    cas_poruchy = None
-    doba_opravy = 0
-    if input("Simulovat poruchu frézky? (a/n): ").strip().lower() == "a":
-        cas_poruchy = nacti_cele_cislo("Čas poruchy v sekundách: ")
-        doba_opravy = nacti_cele_cislo("Doba opravy v sekundách: ", 1)
+    while True:
+        pocet_a = nacti_cislo("Počet výrobků A: ", 0)
+        pocet_b = nacti_cislo("Počet výrobků B: ", 0)
+    
+        if pocet_a + pocet_b > 0:
+            break
+    
+        print("Musíš zadat alespoň jeden výrobek.")
+    
+    zmetkovitost = nacti_cislo("Zmetkovitost (%): ", 0, 100)
+    linka = VyrobniLinka(zmetkovitost)
+    linka.pridej_vyrobky(pocet_a, pocet_b)
 
-    linka.spust(cas_poruchy, doba_opravy)
+    if input("Simulovat poruchu? (a/n): ").strip().lower() == "a":
+        for i, stroj in enumerate(linka.stroje):
+            print(str(i + 1) + ".", stroj.nazev)
+        volba = nacti_cislo("Číslo stroje: ", 1, 4) - 1
+        cas = nacti_cislo("Čas poruchy (s): ", 0)
+        oprava = nacti_cislo("Doba opravy (s): ", 1)
+        linka.spust(volba, cas, oprava)
+    else:
+        linka.spust()
     linka.vypis_vysledky()
 
 

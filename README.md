@@ -1,43 +1,72 @@
+
 # Simulátor výrobní linky
 
-Výuková semestrální aplikace v Pythonu. Simuluje průchod výrobků dvěma stroji (Vrtačka → Frézka), fronty, časové kroky a volitelnou poruchu frézky.
+Semestrální projekt v Pythonu zaměřený na objektově orientované programování (OOP).
+
+Program simuluje průchod výrobků výrobní linkou se čtyřmi stanovišti a umožňuje sledovat průběh výroby, poruchy strojů, zmetkovitost a statistiky.
+
+## Výrobní stanoviště
+
+1. Řezání – 2 sekundy
+2. Vrtání – 3 sekundy
+3. Frézování – 5 sekund
+4. Kontrola – 2 sekundy
+
+## Typy výrobků
+
+- Typ A: Řezání → Vrtání → Frézování → Kontrola
+- Typ B: Řezání → Frézování → Kontrola
+
+Výrobky typu B vynechávají vrtání.
+
+## Funkce simulátoru
+
+- Zadání počtu výrobků A a B
+- Simulace výroby po sekundách
+- Fronty výrobků před jednotlivými stroji
+- Simulace poruchy vybraného stroje
+- Nastavení procentuální zmetkovitosti
+- Výpis průběhu výroby
+- Výpočet celkového času výroby
+- Výpočet průměrného průchodního času
+- Statistiky práce, prostojů a vytížení strojů
 
 ## Spuštění
 
-V terminálu otevřete složku projektu a spusťte:
+V terminálu otevřete složku projektu a zadejte:
 
-```bash
-python simulator.py
+```powershell
+py simulator.py
 ```
 
-Zadejte počet výrobků a případně čas poruchy a dobu opravy.
+Program následně požádá o počty výrobků, zmetkovitost a případnou poruchu stroje.
 
-## Testy
+## Automatické testy
 
-```bash
-python -m unittest -v
+Testy ověřují výrobu obou typů výrobků, poruchu stroje, zmetkovitost a postup operací.
+
+Spuštění testů:
+
+```powershell
+py -m unittest -v test_simulator
 ```
 
-## Struktura
+## Struktura projektu
 
-- `simulator.py` – třídy `Vyrobek`, `Stroj`, `Vrtacka`, `Frezka`, `VyrobniLinka` a uživatelské rozhraní
-- `test_simulator.py` – základní automatické testy
+- `simulator.py` – hlavní program a třídy simulátoru
+- `test_simulator.py` – automatické testy
+- `README.md` – dokumentace projektu
 
-## Principy OOP
+## Objektově orientované programování
 
-- **Dědičnost:** `Vrtacka` a `Frezka` dědí ze `Stroj`.
-- **Polymorfismus:** `Frezka.zpracuj()` rozšiřuje metodu předka.
-- **Kompozice:** `VyrobniLinka` obsahuje stroje a výrobky.
-- **Správa stavu:** stroje udržují fronty, stav, čas práce a poruchy.
+Projekt využívá třídy, objekty, dědičnost, přepisování metod a spolupráci objektů.
 
-## Model a omezení
+Hlavní třídy:
 
-- Časový krok je jedna sekunda; obě stanice pracují souběžně.
-- Dokončený výrobek je předán následujícímu stroji až na konci kroku.
-- Porucha se zadává podle času simulace a týká se pouze posledního stroje (Frézky).
-- Při poruše se rozpracovaná operace pozastaví a po opravě pokračuje.
-- V této verzi nejsou zmetky, náhodné poruchy ani rozlišení typů dílů; jde o rozšiřitelný základ.
-
-## GitHub
-
-Pro splnění formálních požadavků zadání je nutné projekt vložit do vlastního GitHub repozitáře a průběžně vytvářet smysluplné commity. Soubor ZIP sám o sobě historii commitů neobsahuje.
+- `Vyrobek`
+- `Robot`
+- `Rezacka`
+- `Vrtacka`
+- `Frezka`
+- `Kontrola`
+- `VyrobniLinka`
