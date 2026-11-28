@@ -31,7 +31,6 @@ class Robot:
         self.vyrobek = None
         self.zbyva = 0
         self.oprava = 0
-        self.stav = "čeká"
         self.prace = 0
         self.prostoj = 0
         self.porucha_cas = 0
@@ -46,7 +45,6 @@ class Robot:
     def porouchat(self, doba):
         self.oprava = doba
         self.pocet_poruch += 1
-        self.stav = "porucha"
 
     def process(self, vyrobek):
         """Dokončení operace; kontrola tuto metodu rozšíří."""
@@ -58,7 +56,6 @@ class Robot:
         if self.oprava > 0:
             self.oprava -= 1
             self.porucha_cas += 1
-            self.stav = "porucha"
             if self.oprava == 0:
                 log.append((cas + 1, self.nazev + ": opraveno"))
             return None
@@ -69,11 +66,9 @@ class Robot:
             log.append((cas, self.nazev + ": začíná výrobek " + str(self.vyrobek.cislo)))
 
         if self.vyrobek is None:
-            self.stav = "čeká"
             self.prostoj += 1
             return None
 
-        self.stav = "pracuje"
         self.zbyva -= 1
         self.prace += 1
         if self.zbyva == 0:
@@ -107,7 +102,11 @@ class Kontrola(Robot):
 
     def process(self, vyrobek):
         super().process(vyrobek)
-        vyrobek.vadny = random.random() * 100 < self.zmetkovitost
+        nahodne_cislo = random.random() * 100
+        if nahodne_cislo < self.zmetkovitost:
+            vyrobek.vadny = True
+        else:
+            vyrobek.vadny = False
 
 
 class VyrobniLinka:
@@ -118,21 +117,21 @@ class VyrobniLinka:
         self.log = []
 
     def pridej_vyrobky(self, pocet_a, pocet_b):
-           cislo = 1
-   
-           for i in range(pocet_a):
-               vyrobek = Vyrobek(cislo, "A")
-               vyrobek.zacatek = 0
-               self.vyrobky.append(vyrobek)
-               self.stroje[0].pridej(vyrobek)
-               cislo += 1
-   
-           for i in range(pocet_b):
-               vyrobek = Vyrobek(cislo, "B")
-               vyrobek.zacatek = 0
-               self.vyrobky.append(vyrobek)
-               self.stroje[0].pridej(vyrobek)
-               cislo += 1
+        cislo = 1
+
+        for i in range(pocet_a):
+            vyrobek = Vyrobek(cislo, "A")
+            vyrobek.zacatek = 0
+            self.vyrobky.append(vyrobek)
+            self.stroje[0].pridej(vyrobek)
+            cislo += 1
+
+        for i in range(pocet_b):
+            vyrobek = Vyrobek(cislo, "B")
+            vyrobek.zacatek = 0
+            self.vyrobky.append(vyrobek)
+            self.stroje[0].pridej(vyrobek)
+            cislo += 1
 
     def spust(self, porucha_stroj=None, cas_poruchy=0, doba_opravy=0):
         """V každém kroku pracují všechny stroje, potom se díly přesunou."""
@@ -179,7 +178,10 @@ class VyrobniLinka:
         print("Zmetky:", vadne)
         print("Skutečná zmetkovitost:", round(100 * vadne / celkem, 1), "%")
         print("Celkový čas:", self.cas, "s")
-        prumer = sum(v.konec - v.zacatek for v in self.vyrobky) / celkem
+        soucet = 0
+        for vyrobek in self.vyrobky:
+            soucet += vyrobek.konec - vyrobek.zacatek
+        prumer = soucet / celkem
         print("Průměrný průchodní čas:", round(prumer, 1), "s")
         for stroj in self.stroje:
             vyuziti = 100 * stroj.prace / self.cas
